@@ -26,7 +26,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p public/plugins
-          curl -fsSL --retry 3 --max-time 45 https://raw.githubusercontent.com/MomijiOXO/FF14_ModTranslater/main/repo.json -o public/plugins/all
+          curl -fsSL --retry 3 --max-time 45 https://raw.githubusercontent.com/MomijiOXO/FF14_ModTranslater/main/repo.json -o translator.json
+          curl -fsSL --retry 3 --max-time 45 https://raw.githubusercontent.com/MomijiOXO/FF14_XivCircleStudio/main/repo.json -o circle.json
+          jq -e 'type == "array" and any(.[]; .InternalName == "ModTranslater")' translator.json >/dev/null
+          jq -e 'type == "array" and length == 1 and .[0].InternalName == "XivCircleStudio"' circle.json >/dev/null
+          # The original subscription retains a compatibility entry. Prefer the independent feed.
+          jq -s '(.[0] | map(select(.InternalName != "XivCircleStudio"))) + .[1]' translator.json circle.json > public/plugins/all
           jq -e 'type == "array" and length > 0 and all(.[]; (.InternalName | length > 0) and (.AssemblyVersion | length > 0) and (.DownloadLinkInstall | startswith("https://")) and (.DownloadLinkUpdate | startswith("https://"))) and (map(.InternalName) | unique | length) == length' public/plugins/all > /dev/null
           echo '<!doctype html><meta charset="utf-8"><title>MomijiOXO · 卫月插件</title><h1>卫月插件订阅</h1><p>在卫月第三方插件仓库中添加以下地址</p><a href="/plugins/all">https://momijioxo.github.io/plugins/all</a>' > public/index.html
           if [[ "$GITHUB_EVENT_NAME" == schedule ]] && curl -fsSL --max-time 20 https://momijioxo.github.io/plugins/all -o previous && cmp -s previous public/plugins/all; then
