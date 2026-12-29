@@ -1,0 +1,43 @@
+name: Sync Dalamud plugin feed
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  schedule:
+    - cron: '17 * * * *'
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Validate the shared subscription
+        id: feed
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p public/plugins
+          curl -fsSL --retry 3 --max-time 45 https://raw.githubusercontent.com/MomijiOXO/FF14_ModTranslater/main/repo.json -o public/plugins/all
+          jq -e 'type == "array" and length > 0 and all(.[]; (.InternalName | length > 0) and (.AssemblyVersion | length > 0) and (.DownloadLinkInstall | startswith("https://")) and (.DownloadLinkUpdate | startswith("https://"))) and (map(.InternalName) | unique | length) == length' public/plugins/all > /dev/null
+          echo '<!doctype html><meta charset="utf-8"><title>MomijiOXO · 卫月插件</title><h1>卫月插件订阅</h1><p>在卫月第三方插件仓库中添加以下地址</p><a href="/plugins/all">https://momijioxo.github.io/plugins/all</a>' > public/index.html
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]] && curl -fsSL --max-time 20 https://momijioxo.github.io/plugins/all -o previous && cmp -s previous public/plugins/all; then
+            echo 'same=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/configure-pages@v5
+        if: steps.feed.outputs.same != 'true'
+      - uses: actions/upload-pages-artifact@v4
+        if: steps.feed.outputs.same != 'true'
+        with:
+          path: public
+      - uses: actions/deploy-pages@v4
+        id: deploy
+        if: steps.feed.outputs.same != 'true'
